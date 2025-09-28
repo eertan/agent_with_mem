@@ -198,6 +198,22 @@ async def remove_memory(user_id: str, memory_id: uuid.UUID):
 
     return {"message": "Memory removed successfully."}
 
+
+@app.delete("/memory/purge/{user_id}")
+async def purge_user_memories(user_id: str):
+    """Removes all memories for a specific user."""
+    async with AsyncSessionLocal() as session:
+        result = await session.execute(
+            delete(MemoryItem).where(MemoryItem.user_id == user_id)
+        )
+        deleted_count = result.rowcount
+        await session.commit()
+
+    if deleted_count == 0:
+        return {"message": f"No memories found for user {user_id}."}
+    
+    return {"message": f"Successfully purged {deleted_count} memories for user {user_id}."}
+
 @app.post("/search/keyword", response_model=List[MemoryResponse])
 async def keyword_search(request: MemorySearchRequest):
     """Performs a keyword search on memory items for a given user."""

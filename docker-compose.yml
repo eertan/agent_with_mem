@@ -13,6 +13,11 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d memory_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
   ontop:
     # build:
@@ -33,7 +38,8 @@ services:
       ONTOP_PROPERTIES_FILE: /ontop/properties/ontop.properties
       # CLASSPATH: /opt/ontop/postgresql-42.7.7.jar
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     # command: >
     #   /bin/sh -c "java -cp '/ontop/jdbc/*:/opt/ontop/*' it.unibz.inf.ontop.endpoint.OntopEndpoint --ontology=/ontop/ontology/memory.ttl --mapping=/ontop/obda/memory.ttl --properties=/ontop/properties/ontop.properties"
     
@@ -46,8 +52,10 @@ services:
     volumes:
       - .:/app
     depends_on:
-      - db
-      - ontop
+      db:
+        condition: service_healthy
+      ontop:
+        condition: service_started
     environment:
       DATABASE_URL: "postgresql+psycopg://user:password@db/memory_db"
       ONTOP_ENDPOINT_URL: "http://ontop:8080/sparql"
