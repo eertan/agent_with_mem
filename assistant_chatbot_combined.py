@@ -11,17 +11,20 @@ MAX_HISTORY = 10  # Keep the last 10 turns for context
 # --- DSPy Setup ---
 # Configure the language model
 llm = dspy.LM(
-    f"ollama_chat/{OLLAMA_MODEL}",
-    api_base="http://localhost:11434",
-    api_key=""
+    f"ollama_chat/{OLLAMA_MODEL}", api_base="http://localhost:11434", api_key=""
 )
 dspy.configure(lm=llm)
+
 
 # --- DSPy Signatures ---
 class Summarize(dspy.Signature):
     """Summarize the given conversation history concisely.You need to include specific information such as names of entities, events, dates, etc. in the summary"""
+
     conversation_history = dspy.InputField(desc="A snippet of the conversation.")
-    summary = dspy.OutputField(desc="A concise summary of the key points in the conversation.")
+    summary = dspy.OutputField(
+        desc="A concise summary of the key points in the conversation."
+    )
+
 
 # --- DSPy Modules ---
 class Summarizer(dspy.Module):
@@ -29,14 +32,18 @@ class Summarizer(dspy.Module):
         super().__init__()
         self.summarize_program = dspy.Predict(Summarize)
 
-    def forward(self, conversation_history):
-        history_str = "\n".join(f"{turn['role']}: {turn['content']}" for turn in conversation_history)
+    def forward(self, conversation_history) -> str:
+        history_str = "\n".join(
+            f"{turn['role']}: {turn['content']}" for turn in conversation_history
+        )
         result = self.summarize_program(conversation_history=history_str)
         return result.summary
+
 
 # --- Memory Tool Definition ---
 class MemorySearch:
     """A class to handle searching the memory service. Not a DSPy tool itself."""
+
     def __init__(self, user_id: str):
         self.user_id = user_id
         self.search_url = f"{MEMORY_API_URL}/search/hybrid"
@@ -56,51 +63,57 @@ class MemorySearch:
         """
         print(f"\n[DEBUG] Search tool called with query: '{query}'")
         try:
-            payload = {
-                "user_id": self.user_id,
-                "query": query,
-                "limit": 5
-            }
+            payload = {"user_id": self.user_id, "query": query, "limit": 5}
             print(f"[DEBUG] Sending payload to memory service: {json.dumps(payload)}")
             response = requests.post(self.search_url, json=payload)
             response.raise_for_status()
             results = response.json()
-            print(f"[DEBUG] Received response from memory service: {json.dumps(results)}")
+            print(
+                f"[DEBUG] Received response from memory service: {json.dumps(results)}"
+            )
             return json.dumps(results)
         except requests.exceptions.RequestException as e:
             error_message = f"Error accessing memory service: {e}"
             print(f"[DEBUG] {error_message}")
             return error_message
         except json.JSONDecodeError:
-            error_message = "Error: Could not decode the response from the memory service."
+            error_message = (
+                "Error: Could not decode the response from the memory service."
+            )
             print(f"[DEBUG] {error_message}")
             return error_message
 
-    def save_summary(self, summary_text: str):
+    def save_summary(self, summary_text: str) -> None:
         """Sends the conversation summary to the memory service."""
         try:
-            payload = {
-                "user_id": self.user_id,
-                "text_content": str(summary_text)
-            }
-            print(f"\n[DEBUG] Sending payload to memory service: {json.dumps(payload, indent=2)}")
+            payload = {"user_id": self.user_id, "text_content": str(summary_text)}
+            print(
+                f"\n[DEBUG] Sending payload to memory service: {json.dumps(payload, indent=2)}"
+            )
             response = requests.post(self.add_url, json=payload)
             response.raise_for_status()
-            print(f"\n[INFO] Successfully saved summary to memory for user {self.user_id}.")
+            print(
+                f"\n[INFO] Successfully saved summary to memory for user {self.user_id}."
+            )
         except requests.exceptions.RequestException as e:
             print(f"\n[ERROR] Failed to save summary to memory: {e}")
 
-    def purge_memories(self):
+    def purge_memories(self) -> None:
         """Purges all memories for the user."""
         purge_url = f"{MEMORY_API_URL}/memory/purge/{self.user_id}"
         try:
-            print(f"\n[INFO] Attempting to purge all memories for user {self.user_id}...")
+            print(
+                f"\n[INFO] Attempting to purge all memories for user {self.user_id}..."
+            )
             response = requests.delete(purge_url)
             response.raise_for_status()
             response_data = response.json()
-            print(f"\n[INFO] {response_data.get('message', 'Memories purged successfully.')}")
+            print(
+                f"\n[INFO] {response_data.get('message', 'Memories purged successfully.')}"
+            )
         except requests.exceptions.RequestException as e:
             print(f"\n[ERROR] Failed to purge memories: {e}")
+
 
 # --- ReAct Agent Signature ---
 class ReActAgentSignature(dspy.Signature):
@@ -111,12 +124,14 @@ class ReActAgentSignature(dspy.Signature):
     After 5 conversational turns, you should summarize the conversation and commit this into long term memory.
     Reason step-by-step to decide whether to use the tool or to answer directly.
     """
+
     conversation_history = dspy.InputField(desc="The recent conversation history.")
     question = dspy.InputField(desc="The user's latest question.")
     answer = dspy.OutputField(desc="The final answer to the user.")
 
+
 # --- Main Application ---
-def main():
+def main() -> None:
     """Main chat loop for the ReAct agent."""
     print("--- ReAct Assistant Chatbot ---")
     user_id = input("Enter your user ID to begin: ").strip()
@@ -124,17 +139,18 @@ def main():
         print("User ID cannot be empty. Exiting.")
         return
 
-    print(f"Welcome, {user_id}! I can now access your memories. Type 'exit' or 'quit' to end.")
+    print(
+        f"Welcome, {user_id}! I can now access your memories. Type 'exit' or 'quit' to end."
+    )
     print("You can also type 'purge memories' to delete all your saved data.")
 
     # Initialize the tool logic class
     memory_handler = MemorySearch(user_id=user_id)
     # Wrap the method with dspy.Tool
     memory_search_tool = dspy.Tool(func=memory_handler.search, name="SearchMemory")
-    
     # Initialize the ReAct agent
     react_agent = dspy.ReAct(ReActAgentSignature, tools=[memory_search_tool])
-    
+
     summarizer = Summarizer()
     conversation_history = []
     message_count = 0
@@ -151,11 +167,13 @@ def main():
                 continue
 
             # Create a string representation of the history
-            history_str = "\n".join(f"{turn['role']}: {turn['content']}" for turn in conversation_history[-MAX_HISTORY:])
+            history_str = "\n".join(
+                f"{turn['role']}: {turn['content']}"
+                for turn in conversation_history[-MAX_HISTORY:]
+            )
 
             # Run the ReAct agent
             result = react_agent(question=user_input, conversation_history=history_str)
-            
             print(f"Assistant> {result.answer}")
 
             # For debugging: show the agent's reasoning
@@ -182,6 +200,7 @@ def main():
         except Exception as e:
             print(f"\n[ERROR] An unexpected error occurred: {e}")
             break
+
 
 if __name__ == "__main__":
     main()
