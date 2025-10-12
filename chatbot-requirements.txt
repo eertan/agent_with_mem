@@ -1,3 +1,4 @@
 requests
 dspy
 ollama
+google-generativeai
